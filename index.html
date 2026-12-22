@@ -8,14 +8,78 @@ button,.pick{background:var(--a);color:#fff;display:grid;place-items:center}
 button:disabled{opacity:.4}
 li{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:13px}
 li canvas{width:96px}li button{width:64px}
-#out{width:100%}pre{white-space:pre-wrap;font-size:12px}
+#out,#save{display:none}
+#view{width:100%;position:sticky;top:0;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#edit label{display:block;margin:10px 0}input[type=range]{width:100%;height:36px;accent-color:var(--a)}
+pre{white-space:pre-wrap;font-size:12px}
 </style></head><body>
-<h1>Bracket</h1><p>Your photos stay on this phone.</p>
+<h1>Bracket 2</h1><p>Your photos stay on this phone.</p>
 <label class="pick">Choose 3 ARW files<input id="files" type="file" multiple hidden></label>
 <ol id="list"></ol>
 <p>Order: darkest at the top.</p>
 <select id="size"><option value="half">Half size, about 6 MP (safer)</option><option value="full">Full size, about 24 MP (may crash)</option></select>
 <button id="go" disabled>Merge photos</button><button id="stop">Cancel</button>
-<p id="status" role="status"></p><canvas id="out" width="0" height="0"></canvas>
-<button id="save" disabled>Save JPEG</button><pre id="log"></pre>
-<script type="module" src="app.js"></script></body></html>
+<p id="status" role="status"></p><canvas id="out" width="0" height="0"></canvas><button id="save" disabled></button>
+<section id="edit" hidden>
+<canvas id="view"></canvas>
+<button id="before">Hold to see before</button><button id="preset">Real Estate Natural</button><button id="reset">Reset</button>
+<div id="sliders"></div><button id="export">Save edited JPEG</button>
+</section>
+<pre id="log"></pre>
+<script type="module" src="app.js"></script>
+<script>
+const q=id=>document.getElementById(id);
+const names=['Exposure','Contrast','Highlights','Shadows','Whites','Blacks','Temperature','Tint','Vibrance','Saturation'];
+const S={};let full,small,timer;
+for(const n of names){
+  const l=document.createElement('label'),t=document.createElement('span'),i=document.createElement('input');
+  i.type='range';i.min=-100;i.max=100;i.value=0;
+  i.oninput=()=>{t.textContent=n+' '+i.value;draw()};
+  t.textContent=n+' 0';l.append(t,i);q('sliders').append(l);S[n]=i;
+}
+const clamp=v=>v<0?0:v>1?1:v;
+const step=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
+function apply(src){
+  const[ex,co,hi,sh,wh,bl,te,ti,vi,sa]=names.map(n=>S[n].value/100);
+  const out=new ImageData(src.width,src.height),a=src.data,b=out.data;
+  const g=2**(ex*2/2.2),mr=g*(1+te*.15),mg=g*(1-ti*.12),mb=g*(1-te*.15);
+  for(let p=0;p<a.length;p+=4){
+    let r=a[p]/255*mr,gr=a[p+1]/255*mg,bb=a[p+2]/255*mb;
+    const L=clamp(.2126*r+.7152*gr+.0722*bb);
+    // negative highlights darken bright areas
+    const d=hi*.25*step(.4,.85,L)+sh*.25*(1-step(.15,.6,L))*step(0,.08,L)+wh*.2*L**4+bl*.2*(1-L)**4;
+    r=(r+d-.5)*(1+co*.5)+.5;gr=(gr+d-.5)*(1+co*.5)+.5;bb=(bb+d-.5)*(1+co*.5)+.5;
+    const M=.2126*r+.7152*gr+.0722*bb;
+    const k=1+sa+vi*(1-clamp(Math.max(r,gr,bb)-Math.min(r,gr,bb)));
+    b[p]=(M+(r-M)*k)*255;b[p+1]=(M+(gr-M)*k)*255;b[p+2]=(M+(bb-M)*k)*255;b[p+3]=255;
+  }
+  return out;
+}
+function draw(){clearTimeout(timer);timer=setTimeout(()=>q('view').getContext('2d').putImageData(apply(small),0,0),30)}
+function set(v){for(const n of names){S[n].value=v[n]||0;S[n].dispatchEvent(new Event('input'))}}
+new MutationObserver(()=>{
+  const t=q('status').textContent;
+  if(!t.startsWith('Done')){if(/^(Decoding|Reading)/.test(t)){q('edit').hidden=true;full=null}return}
+  const c=q('out');full=c.getContext('2d').getImageData(0,0,c.width,c.height);
+  const v=q('view'),s=Math.min(1,1000/c.width);v.width=c.width*s;v.height=c.height*s;
+  const x=v.getContext('2d');x.drawImage(c,0,0,v.width,v.height);
+  small=x.getImageData(0,0,v.width,v.height);q('edit').hidden=false;set({});
+}).observe(q('status'),{childList:true});
+q('preset').onclick=()=>set({Highlights:-35,Shadows:30,Whites:10,Blacks:-8,Contrast:5,Vibrance:10});
+q('reset').onclick=()=>set({});
+const b=q('before');
+b.onpointerdown=()=>{clearTimeout(timer);q('view').getContext('2d').putImageData(small,0,0)};
+b.onpointerup=b.onpointercancel=b.onpointerleave=draw;
+q('export').onclick=()=>{
+  try{
+    const c=document.createElement('canvas');c.width=full.width;c.height=full.height;
+    c.getContext('2d').putImageData(apply(full),0,0);
+    c.toBlob(async blob=>{
+      if(!blob)return alert('Export failed. Merge in half size.');
+      const f=new File([blob],'hdr-edited.jpg',{type:'image/jpeg'});
+      if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')alert('Tap Save again.')});
+      const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click();
+    },'image/jpeg',.95);
+  }catch(e){alert('Export failed: '+e.message)}
+};
+</script></body></html>
