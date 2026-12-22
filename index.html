@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Bracket: real estate HDR</title>
+<style>
+:root{color-scheme:light dark;--a:#1f6f78}
+body{font:16px -apple-system,sans-serif;max-width:640px;margin:auto;padding:16px}
+button,.pick,select{font:inherit;min-height:48px;width:100%;margin:6px 0;border-radius:10px;border:1px solid var(--a);box-sizing:border-box}
+button,.pick{background:var(--a);color:#fff;display:grid;place-items:center}
+button:disabled{opacity:.4}
+li{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+li canvas{width:96px}li button{width:64px}
+#out{width:100%}pre{white-space:pre-wrap;font-size:12px}
+</style></head><body>
+<h1>Bracket</h1><p>Your photos stay on this phone.</p>
+<label class="pick">Choose 3 ARW files<input id="files" type="file" multiple hidden></label>
+<ol id="list"></ol>
+<p>Order: darkest at the top.</p>
+<select id="size"><option value="half">Half size, about 6 MP (safer)</option><option value="full">Full size, about 24 MP (may crash)</option></select>
+<button id="go" disabled>Merge photos</button><button id="stop">Cancel</button>
+<p id="status" role="status"></p><canvas id="out" width="0" height="0"></canvas>
+<button id="save" disabled>Save JPEG</button><pre id="log"></pre>
+<script type="module" src="app.js"></script></body></html>
