@@ -1,0 +1,22 @@
+name: Deploy
+on: {push: {branches: [main]}, workflow_dispatch: {}}
+permissions: {contents: read, pages: write, id-token: write}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the RAW decoder
+        run: |
+          npm install libraw-wasm@1.6.0
+          mkdir -p site/vendor
+          cp index.html app.js merge-worker.js site/
+          cp -r node_modules/libraw-wasm/dist/. site/vendor/
+          cp node_modules/libraw-wasm/package.json site/vendor/
+          ENTRY=$(node -p "require('./site/vendor/package.json').main||require('./site/vendor/package.json').module||'dist/index.js'")
+          echo "export {default} from './${ENTRY#*dist/}';" > site/vendor/entry.js
+          ls -R site
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - uses: actions/deploy-pages@v4
